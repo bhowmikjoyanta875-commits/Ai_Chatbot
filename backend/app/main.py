@@ -33,7 +33,6 @@ class ChatRequest(BaseModel):
 
 @app.get("/")
 def home():
-    # A temporary test page. The real React screen comes later.
     return FileResponse(PAGE)
 
 
