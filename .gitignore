@@ -18,3 +18,4 @@ __pycache__/
 
 # Uploads
 uploads/*
+.git_backup/

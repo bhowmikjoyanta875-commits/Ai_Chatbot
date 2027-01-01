@@ -69,7 +69,7 @@ async function send() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message })
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (res.ok) reply.textContent = data.reply;
     else reply.textContent = typeof data.detail === "string" ? data.detail : "Something went wrong. Check the terminal.";
   } catch (error) {

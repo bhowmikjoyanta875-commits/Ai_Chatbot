@@ -21,8 +21,21 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Retry a few times when Gemini is busy.
+http_options = types.HttpOptions(
+    retry_options=types.HttpRetryOptions(
+        attempts=4,
+        initial_delay=1,
+        http_status_codes=[500, 503],
+    )
+)
+
 # Create the client only if there is a key. Without this check the server crashes on start.
-client = genai.Client(api_key=settings.gemini_api_key) if settings.gemini_api_key else None
+client = (
+    genai.Client(api_key=settings.gemini_api_key, http_options=http_options)
+    if settings.gemini_api_key
+    else None
+)
 
 
 class ChatRequest(BaseModel):
@@ -58,6 +71,8 @@ def chat(request: ChatRequest):
         )
     except errors.APIError as error:
         print(f"Gemini API Error: {error}", flush=True)
+        if error.code == 503:
+            raise HTTPException(503, "The AI is busy now. Please try again in a minute.")
         if error.code == 429:
             raise HTTPException(429, "Too many requests. Wait a little and try again.")
         raise HTTPException(502, f"AI request failed (Gemini error {error.code})")
