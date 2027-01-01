@@ -1,0 +1,72 @@
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from google import genai
+from google.genai import errors, types
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.config.settings import settings
+
+PAGE = Path(__file__).resolve().parents[1] / "static" / "index.html"
+SYSTEM_PROMPT = "You are Nural AI, a helpful assistant."
+
+app = FastAPI(title="Nural AI")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.frontend_url],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Create the client only if there is a key. Without this check the server crashes on start.
+client = genai.Client(api_key=settings.gemini_api_key) if settings.gemini_api_key else None
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    message: str = Field(min_length=1, max_length=4000)
+
+
+@app.get("/")
+def home():
+    # A temporary test page. The real React screen comes later.
+    return FileResponse(PAGE)
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "api_key_loaded": bool(settings.gemini_api_key),
+        "provider": "Gemini",
+    }
+
+
+@app.post("/api/chat")
+def chat(request: ChatRequest):
+    if client is None:
+        raise HTTPException(503, "Gemini API key is not configured")
+
+    try:
+        response = client.models.generate_content(
+            model=settings.gemini_model,
+            contents=request.message,
+            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+        )
+    except errors.APIError as error:
+        print(f"Gemini API Error: {error}", flush=True)
+        if error.code == 429:
+            raise HTTPException(429, "Too many requests. Wait a little and try again.")
+        raise HTTPException(502, f"AI request failed (Gemini error {error.code})")
+    except Exception as error:
+        print(f"Gemini API Error: {error}", flush=True)
+        raise HTTPException(502, "AI request failed. Check your internet and the terminal.")
+
+    if not response.text:
+        raise HTTPException(502, "The AI sent an empty answer. Try another question.")
+
+    return {"reply": response.text}
