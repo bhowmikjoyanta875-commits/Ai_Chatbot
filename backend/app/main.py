@@ -21,13 +21,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Retry a few times when Gemini is busy.
+# Wait at most 30 seconds per try, and retry once if Gemini is busy.
 http_options = types.HttpOptions(
+    timeout=30_000,  # milliseconds
     retry_options=types.HttpRetryOptions(
-        attempts=4,
+        attempts=2,
         initial_delay=1,
         http_status_codes=[500, 503],
-    )
+    ),
 )
 
 # Create the client only if there is a key. Without this check the server crashes on start.
@@ -67,18 +68,21 @@ def chat(request: ChatRequest):
         response = client.models.generate_content(
             model=settings.gemini_model,
             contents=request.message,
-            config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT),
+            config=types.GenerateContentConfig(
+                system_instruction=SYSTEM_PROMPT,
+                thinking_config=types.ThinkingConfig(thinking_level="low"),
+            ),
         )
     except errors.APIError as error:
         print(f"Gemini API Error: {error}", flush=True)
-        if error.code == 503:
-            raise HTTPException(503, "The AI is busy now. Please try again in a minute.")
         if error.code == 429:
             raise HTTPException(429, "Too many requests. Wait a little and try again.")
+        if error.code == 503:
+            raise HTTPException(503, "The AI is busy now. Please try again in a minute.")
         raise HTTPException(502, f"AI request failed (Gemini error {error.code})")
     except Exception as error:
         print(f"Gemini API Error: {error}", flush=True)
-        raise HTTPException(502, "AI request failed. Check your internet and the terminal.")
+        raise HTTPException(502, "The AI did not respond. Please try again.")
 
     if not response.text:
         raise HTTPException(502, "The AI sent an empty answer. Try another question.")
