@@ -36,7 +36,7 @@
 </main>
 
 <footer>
-  <input id="box" maxlength="4000" placeholder="Proshno likhun..." aria-label="Your message">
+  <input id="box" maxlength="4000" placeholder="Ask Nural" aria-label="Your message">
   <button id="btn">Send</button>
 </footer>
 
@@ -69,7 +69,7 @@ async function send() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message })
     });
-    const data = await res.json().catch(() => ({}));
+    const data = await res.json();
     if (res.ok) reply.textContent = data.reply;
     else reply.textContent = typeof data.detail === "string" ? data.detail : "Something went wrong. Check the terminal.";
   } catch (error) {
